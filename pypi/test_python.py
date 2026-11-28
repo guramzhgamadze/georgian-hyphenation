@@ -229,6 +229,77 @@ def test_regressions():
         print('ok - npm and pypi dictionary copies are in sync')
 
 
+def check_words(cases):
+    """Assert each word hyphenates as expected, with '-' as the hyphen"""
+    h = GeorgianHyphenator('-')
+    for word, expected in cases:
+        got = h.hyphenate(word)
+        assert got == expected, f'{word}: expected {expected}, got {got}'
+        print(f'ok - {word} -> {got}')
+
+
+def test_syllable_rules():
+    """Syllable rules (assertions)"""
+    print_section('11. SYLLABLE RULES (assertions)')
+
+    # Old Georgian letters belong to the word; ჱ and ჳ are vowels
+    check_words([
+        ('ისრაჱლისა', 'ის-რა-ჱ-ლი-სა'),
+    ])
+    # The w Old Georgian writes as უ keeps with its vowel
+    check_words([
+        ('ჩუენთა', 'ჩუენ-თა'),
+        ('ქუეყანასა', 'ქუე-ყა-ნა-სა'),
+        ('თაყუანის', 'თა-ყუა-ნის'),
+    ])
+    # A harmonic cluster is one sound and never parts
+    check_words([
+        ('მაცხოვარი', 'მა-ცხო-ვა-რი'),
+        ('სიტყვები', 'სი-ტყვე-ბი'),
+        ('სიტყუაჲ', 'სი-ტყუაჲ'),
+        ('ცეცხლისა', 'ცე-ცხლი-სა'),
+        ('ოთხშაბათი', 'ოთხ-შა-ბა-თი'),
+        ('საზღაურისა', 'სა-ზღა-უ-რი-სა'),
+    ])
+    # A pair no Georgian word opens with does not open a syllable
+    check_words([
+        ('მაცხოვარმა', 'მა-ცხო-ვარ-მა'),
+        ('ჯვარმა', 'ჯვარ-მა'),
+    ])
+    # After a verbal prefix the consonants open the next syllable
+    check_words([
+        ('შეყროლდეს', 'შე-ყროლ-დეს'),
+        ('დაბნელებული', 'და-ბნე-ლე-ბუ-ლი'),
+        ('გადმოხედა', 'გად-მო-ხე-და'),
+        ('გამორჩეული', 'გა-მო-რჩე-უ-ლი'),
+        ('დარჩება', 'და-რჩე-ბა'),
+    ])
+
+    # A prefix ending in a consonant, and the pronoun შენ, are not taken
+    # for one
+    check_words([
+        ('განსაცდელთა', 'გან-საც-დელ-თა'),
+        ('წარმართნი', 'წარ-მარ-თნი'),
+        ('გარდაიცვალა', 'გარ-და-ი-ცვა-ლა'),
+        ('შემდეგ', 'შემ-დეგ'),
+        ('შენდამი', 'შენ-და-მი'),
+        ('მისსა', 'მის-სა'),
+        ('მისნი', 'მის-ნი'),
+    ])
+    # A case ending or postposition after a consonant parts from its stem
+    check_words([
+        ('სახლში', 'სახლ-ში'),
+        ('მადლთა', 'მადლ-თა'),
+        ('მისთვისაც', 'მის-თვი-საც'),
+        ('მისგან', 'მის-გან'),
+        ('ბინდბუნდში', 'ბინ-დბუნდ-ში'),
+    ])
+    h = GeorgianHyphenator('-')
+    assert h.hyphenate_text('ღმრთისაჲთა') == 'ღმრთი-საჲ-თა'
+    assert h.is_georgian('ღმრთისაჲ')
+    print('ok - Old Georgian letters stay inside their word')
+
+
 def main():
     """Run all tests"""
     print('\n' + '🧪 Georgian Hyphenation Library - Python Test'.center(70))
@@ -245,6 +316,7 @@ def main():
         test_method_chaining()
         test_with_dictionary()
         test_regressions()
+        test_syllable_rules()
 
         print('\n' + '='*70)
         print('✅ All tests completed successfully!'.center(70))

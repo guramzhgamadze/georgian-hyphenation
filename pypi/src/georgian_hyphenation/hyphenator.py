@@ -25,6 +25,29 @@ from typing import List, Dict, Set, Optional
 logger = logging.getLogger(__name__)
 
 
+# Harmonic clusters: a stop and the velar or uvular of its series, voiced,
+# aspirated or ejective, and the voiced fricatives ზღ, ჟღ. Each is said as
+# one sound, so a break never falls inside one.
+HARMONIC_PAIRS = frozenset({
+    'ბღ', 'დღ', 'ძღ', 'ჯღ',
+    'ფხ', 'თხ', 'ცხ', 'ჩხ',
+    'პყ', 'ტყ', 'წყ', 'ჭყ',
+    'ზღ', 'ჟღ',
+})
+SONORANTS = 'ვრლმნ'
+# Verbal prefixes, longest first so გამო- is taken before გა-. After one,
+# the consonants that follow open the next syllable (შე-ყროლ-დეს).
+PREVERBS = (
+    'გარდა', 'გადმო', 'წარმო', 'გამო', 'შემო', 'წამო', 'ჩამო', 'აღმო', 'გადა',
+    'ამო', 'შთა', 'გა', 'და', 'შე', 'მო', 'მი', 'წა', 'ჩა',
+)
+# Case endings and postpositions, with the particles that may follow them
+ENDING = re.compile(r'([ა-ჺ])(ში|თანა|თან|თვის|თჳს|მდე|ზედა|ზე|გან|დან|თა)(ჲ|ც|ცა|აც|ო)?$')
+# Prefixes ending in a consonant, and the pronouns მის, შენ, that would read
+# as გა-, წა-, მი-, შე-
+NOT_PREFIXED = ('გან', 'გარ', 'წარ', 'შემ', 'შენ', 'მის')
+
+
 class GeorgianHyphenator:
     """
     Georgian language hyphenation with hybrid engine
@@ -48,18 +71,18 @@ class GeorgianHyphenator:
             hyphen_char: Character to use for hyphenation (default: soft hyphen U+00AD)
         """
         self.hyphen_char = hyphen_char
-        self.vowels = 'აეიოუ'
+        self.vowels = 'აეიოუჱჳ'
         self.left_min = 2
         self.right_min = 2
         
         # Optimized - Set for O(1) lookup instead of list
         self.harmonic_clusters: Set[str] = {
             'ბლ', 'ბრ', 'ბღ', 'ბზ', 'გდ', 'გლ', 'გმ', 'გნ', 'გვ', 'გზ', 'გრ',
-            'დრ', 'თლ', 'თრ', 'თღ', 'კლ', 'კმ', 'კნ', 'კრ', 'კვ', 'მტ', 'პლ', 
-            'პრ', 'ჟღ', 'რგ', 'რლ', 'რმ', 'სწ', 'სხ', 'ტკ', 'ტპ', 'ტრ', 'ფლ', 
-            'ფრ', 'ფქ', 'ფშ', 'ქლ', 'ქნ', 'ქვ', 'ქრ', 'ღლ', 'ღრ', 'ყლ', 'ყრ', 
-            'შთ', 'შპ', 'ჩქ', 'ჩრ', 'ცლ', 'ცნ', 'ცრ', 'ცვ', 'ძგ', 'ძვ', 'ძღ', 
-            'წლ', 'წრ', 'წნ', 'წკ', 'ჭკ', 'ჭრ', 'ჭყ', 'ხლ', 'ხმ', 'ხნ', 'ხვ', 'ჯგ'
+            'დრ', 'თლ', 'თრ', 'კლ', 'კმ', 'კნ', 'კრ', 'კვ', 'მტ', 'პლ', 'პრ',
+            'ჟღ', 'რგ', 'სწ', 'სხ', 'ტკ', 'ტრ', 'ფლ', 'ფრ', 'ფქ', 'ფშ', 'ქლ',
+            'ქნ', 'ქვ', 'ქრ', 'ღრ', 'ყლ', 'ყრ', 'შთ', 'ჩქ', 'ჩრ', 'ცნ', 'ცრ',
+            'ცვ', 'ძგ', 'ძვ', 'ძღ', 'წლ', 'წრ', 'წნ', 'წკ', 'ჭკ', 'ჭრ', 'ჭყ',
+            'ხლ', 'ხმ', 'ხნ', 'ხვ', 'ჯგ'
         }
         
         # Dictionary for exception words
@@ -151,7 +174,7 @@ class GeorgianHyphenator:
 
         # Split into leading punctuation / core word / trailing punctuation
         # so dictionary hits keep the surrounding characters intact
-        match = re.match(r'^([^ა-ჰ]*)(.*?)([^ა-ჰ]*)$', sanitized_word, re.DOTALL)
+        match = re.match(r'^([^ა-ჺ]*)(.*?)([^ა-ჺ]*)$', sanitized_word, re.DOTALL)
         lead, core, trail = match.group(1), match.group(2), match.group(3)
 
         # Check dictionary first (core word only, punctuation re-attached)
@@ -189,6 +212,7 @@ class GeorgianHyphenator:
             return word
         
         insert_points = []
+        prefix_end = self._prefix_end(word)
         
         # Analyze each vowel pair
         for i in range(len(vowel_indices) - 1):
@@ -198,8 +222,19 @@ class GeorgianHyphenator:
             between_substring = word[v1 + 1:v2]
             
             candidate_pos = -1
+
+            # Old Georgian writes the w of ქუე, ჩუენ, თუალ as უ after a
+            # consonant: it opens the syllable with the vowel after it, so the
+            # two never part (ქუე-ყა-ნა). Where უ is a vowel of its own
+            # (ალილუია) no break is lost that would be wrong, only one that
+            # could have been made.
+            if (distance == 0 and word[v1] == 'უ' and v1 > 0
+                    and word[v1 - 1] not in self.vowels):
+                continue
             
-            if distance == 0:
+            if v1 + 1 == prefix_end:
+                candidate_pos = prefix_end
+            elif distance == 0:
                 # V-V: Split between vowels
                 candidate_pos = v1 + 1
             elif distance == 1:
@@ -233,6 +268,15 @@ class GeorgianHyphenator:
                         # Default: split after first consonant
                         candidate_pos = v1 + 2
             
+            # A harmonic cluster opens the next syllable whole (მა-ცხო-ვა-რი),
+            # with a sonorant after it too (სი-ტყვა); before any other
+            # consonant it closes this one (ოთხ-შა-ბა-თი)
+            if (distance >= 2
+                    and word[candidate_pos - 1:candidate_pos + 1] in HARMONIC_PAIRS):
+                opens = (candidate_pos + 1 == v2
+                         or word[candidate_pos + 1] in SONORANTS)
+                candidate_pos += -1 if opens else 1
+
             # Anti-orphan protection: ensure minimum chars on each side.
             # Never break adjacent to an existing compound-word hyphen
             # (it already acts as a break point).
@@ -242,6 +286,23 @@ class GeorgianHyphenator:
                     and word[candidate_pos - 1] != '-'):
                 insert_points.append(candidate_pos)
         
+        # A case ending or postposition after a consonant parts from its
+        # stem (სახლ-ში, მადლ-თა, მის-თვის): its break replaces any the rules
+        # gave the consonants it begins among
+        ending = ENDING.search(word)
+        if ending and ending.group(1) not in self.vowels:
+            join = ending.start() + 1
+            if (join >= self.left_min and len(word) - join >= self.right_min
+                    and word[join - 1] != '-'):
+                start = join
+                end = join
+                while start > 0 and word[start - 1] not in self.vowels:
+                    start -= 1
+                while end < len(word) and word[end] not in self.vowels:
+                    end += 1
+                insert_points = sorted(
+                    [p for p in insert_points if p < start or p > end] + [join])
+
         # Insert hyphens (from right to left to maintain positions)
         result = list(word)
         for pos in reversed(insert_points):
@@ -249,6 +310,22 @@ class GeorgianHyphenator:
         
         return ''.join(result)
     
+    def _prefix_end(self, word: str) -> int:
+        """Where a verbal prefix ends before two consonants or more, or -1"""
+        if word.startswith(NOT_PREFIXED):
+            return -1
+
+        def is_consonant(at: int) -> bool:
+            return (at < len(word) and 'ა' <= word[at] <= 'ჺ'
+                    and word[at] not in self.vowels)
+
+        # Only the longest prefix a word begins with counts: გადმოხედა never
+        # breaks after the გა- inside it
+        preverb = next((p for p in PREVERBS if word.startswith(p)), None)
+        if preverb and is_consonant(len(preverb)) and is_consonant(len(preverb) + 1):
+            return len(preverb)
+        return -1
+
     def get_syllables(self, word: str) -> List[str]:
         """
         Get syllables as a list
@@ -287,12 +364,12 @@ class GeorgianHyphenator:
         
         # Split text into Georgian words and other characters
         # Pattern captures Georgian letter sequences
-        parts = re.split(r'([ა-ჰ]+)', sanitized_text)
+        parts = re.split(r'([ა-ჺ]+)', sanitized_text)
         
         result = []
         for part in parts:
             # Only hyphenate Georgian words with 4+ characters
-            if len(part) >= 4 and re.search(r'[ა-ჰ]', part):
+            if len(part) >= 4 and re.search(r'[ა-ჺ]', part):
                 result.append(self.hyphenate(part))
             else:
                 result.append(part)
@@ -352,7 +429,7 @@ class GeorgianHyphenator:
         """
         if not text:
             return False
-        return bool(re.match(r'^[ა-ჰ]+$', text))
+        return bool(re.match(r'^[ა-ჺ]+$', text))
     
     def can_hyphenate(self, word: str) -> bool:
         """

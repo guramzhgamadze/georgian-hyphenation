@@ -1,5 +1,21 @@
 \# Changelog
 
+## [Unreleased] - Syllable rules (Python & JavaScript)
+
+### Fixed
+
+- **Harmonic clusters are never split.** ცხ, თხ, ფხ, ჩხ, ტყ, წყ, ჭყ, პყ, ბღ, დღ, ძღ, ჯღ, ზღ, ჟღ are each one sound. Most were missing from the clusters kept together, so the default break cut them: `მაც-ხო-ვა-რი`, `სიტ-ყვა`, `ოთ-ხშა-ბა-თი` are now `მა-ცხო-ვა-რი`, `სი-ტყვა`, `ოთხ-შა-ბა-თი`.
+- **Seven pairs no Georgian word begins with** (თღ, ტპ, შპ, ცლ, რლ, ღლ, რმ) are no longer kept together as a syllable's opening: `ჯვა-რმა` → `ჯვარ-მა`. Counted over 209,000 word forms of Old and modern Georgian text.
+- **Old Georgian letters** ჱ ჲ ჳ ჴ ჵ ჶ ჷ ჸ ჹ ჺ (U+10F1–U+10FA) are part of the word, and ჱ, ჳ are vowels: `ის-რაჱლი-სა` → `ის-რა-ჱ-ლი-სა`.
+- **Old Georgian's consonantal უ** (the w of ჩუენ, ქუე, თუალ) stays with the next vowel: `ჩუ-ენ-თა` → `ჩუენ-თა`, `ქუ-ე-ყა-ნა` → `ქუე-ყა-ნა`.
+
+### Added
+
+- **Verbal prefixes**: after გა-, და-, შე-, მო-, მი-, წა-, ჩა- and the compound prefixes (გამო-, შემო-, გარდა-, შთა-, ...), the consonants that follow open the next syllable: `დაბ-ნე-ლე-ბუ-ლი` → `და-ბნე-ლე-ბუ-ლი`, `დარ-ჩე-ბა` → `და-რჩე-ბა`. Prefixes ending in a consonant (გან-, გარ-, წარ-) and the pronouns მის, შენ are not mistaken for them.
+- **Case endings and postpositions** (-ში, -თა, -თან, -თვის, -გან, -დან, -ზე, -მდე, ...) part from a stem ending in a consonant: `სახ-ლში` → `სახლ-ში`, `მად-ლთა` → `მადლ-თა`.
+
+Across 208,000 distinct words, 81% hyphenate as before. The API and options are unchanged.
+
 ## [Demo Site] - 2026-07-22
 
 ### Fixed

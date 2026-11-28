@@ -73,6 +73,74 @@ test('ESM: custom hyphen char with regex special meaning', () => {
   assert.equal(h.unhyphenate(word), 'საქართველო');
 });
 
+console.log('Syllable rules:');
+
+/** Each word as both builds hyphenate it, with '-' as the hyphen */
+function expectWords(name, cases) {
+  test(name, () => {
+    for (const Build of [GeorgianHyphenatorESM, GeorgianHyphenatorCJS]) {
+      const h = new Build('-');
+      for (const [word, expected] of cases) assert.equal(h.hyphenate(word), expected, word);
+    }
+  });
+}
+
+expectWords('Old Georgian letters belong to the word; ჱ and ჳ are vowels', [
+  ['ისრაჱლისა', 'ის-რა-ჱ-ლი-სა'],
+]);
+
+expectWords('the w Old Georgian writes as უ keeps with its vowel', [
+  ['ჩუენთა', 'ჩუენ-თა'],
+  ['ქუეყანასა', 'ქუე-ყა-ნა-სა'],
+  ['თაყუანის', 'თა-ყუა-ნის'],
+]);
+
+expectWords('a harmonic cluster is one sound and never parts', [
+  ['მაცხოვარი', 'მა-ცხო-ვა-რი'],
+  ['სიტყვები', 'სი-ტყვე-ბი'],
+  ['სიტყუაჲ', 'სი-ტყუაჲ'],
+  ['ცეცხლისა', 'ცე-ცხლი-სა'],
+  ['ოთხშაბათი', 'ოთხ-შა-ბა-თი'],
+  ['საზღაურისა', 'სა-ზღა-უ-რი-სა'],
+]);
+
+expectWords('a pair no Georgian word opens with does not open a syllable', [
+  ['მაცხოვარმა', 'მა-ცხო-ვარ-მა'],
+  ['ჯვარმა', 'ჯვარ-მა'],
+]);
+
+expectWords('after a verbal prefix the consonants open the next syllable', [
+  ['შეყროლდეს', 'შე-ყროლ-დეს'],
+  ['დაბნელებული', 'და-ბნე-ლე-ბუ-ლი'],
+  ['გადმოხედა', 'გად-მო-ხე-და'],
+  ['გამორჩეული', 'გა-მო-რჩე-უ-ლი'],
+  ['დარჩება', 'და-რჩე-ბა'],
+]);
+
+expectWords('a prefix ending in a consonant, and the pronoun შენ, are not taken for one', [
+  ['განსაცდელთა', 'გან-საც-დელ-თა'],
+  ['წარმართნი', 'წარ-მარ-თნი'],
+  ['გარდაიცვალა', 'გარ-და-ი-ცვა-ლა'],
+  ['შემდეგ', 'შემ-დეგ'],
+  ['შენდამი', 'შენ-და-მი'],
+  ['მისსა', 'მის-სა'],
+  ['მისნი', 'მის-ნი'],
+]);
+
+expectWords('a case ending or postposition after a consonant parts from its stem', [
+  ['სახლში', 'სახლ-ში'],
+  ['მადლთა', 'მადლ-თა'],
+  ['მისთვისაც', 'მის-თვი-საც'],
+  ['მისგან', 'მის-გან'],
+  ['ბინდბუნდში', 'ბინ-დბუნდ-ში'],
+]);
+
+test('Old Georgian letters stay inside their word in running text', () => {
+  const h = new GeorgianHyphenatorESM('-');
+  assert.equal(h.hyphenateText('ღმრთისაჲთა'), 'ღმრთი-საჲ-თა');
+  assert.ok(h.isGeorgian('ღმრთისაჲ'));
+});
+
 console.log('CJS build:');
 
 test('CJS: require() returns the class', () => {

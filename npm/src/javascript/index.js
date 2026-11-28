@@ -5,22 +5,49 @@
  * The single source of truth for the version is package.json.
  */
 
+/**
+ * Harmonic clusters: a stop and the velar or uvular of its series, voiced,
+ * aspirated or ejective, and the voiced fricatives ზღ, ჟღ. Each is said as
+ * one sound, so a break never falls inside one.
+ */
+const HARMONIC_PAIRS = new Set([
+  'ბღ', 'დღ', 'ძღ', 'ჯღ',
+  'ფხ', 'თხ', 'ცხ', 'ჩხ',
+  'პყ', 'ტყ', 'წყ', 'ჭყ',
+  'ზღ', 'ჟღ'
+]);
+const SONORANTS = 'ვრლმნ';
+
+/**
+ * Verbal prefixes, longest first so გამო- is taken before გა-. After one,
+ * the consonants that follow open the next syllable (შე-ყროლ-დეს).
+ */
+const PREVERBS = [
+  'გარდა', 'გადმო', 'წარმო', 'გამო', 'შემო', 'წამო', 'ჩამო', 'აღმო', 'გადა', 'ამო', 'შთა',
+  'გა', 'და', 'შე', 'მო', 'მი', 'წა', 'ჩა'
+];
+/** Case endings and postpositions, with the particles that may follow them */
+const ENDING = /([ა-ჺ])(ში|თანა|თან|თვის|თჳს|მდე|ზედა|ზე|გან|დან|თა)(ჲ|ც|ცა|აც|ო)?$/;
+
+/** Prefixes ending in a consonant, and the pronouns მის, შენ, that would read as გა-, წა-, მი-, შე- */
+const NOT_PREFIXED = ['გან', 'გარ', 'წარ', 'შემ', 'შენ', 'მის'];
+
 export default class GeorgianHyphenator {
   constructor(hyphenChar = '\u00AD', options = {}) {
     this.hyphenChar = hyphenChar;
     this.debug = !!options.debug;
-    this.vowels = 'აეიოუ';
+    this.vowels = 'აეიოუჱჳ';
     this.leftMin = 2;
     this.rightMin = 2;
 
     // ოპტიმიზაცია: გამოყენებულია Set სწრაფი ძებნისთვის (O(1))
     this.harmonicClusters = new Set([
       'ბლ', 'ბრ', 'ბღ', 'ბზ', 'გდ', 'გლ', 'გმ', 'გნ', 'გვ', 'გზ', 'გრ',
-      'დრ', 'თლ', 'თრ', 'თღ', 'კლ', 'კმ', 'კნ', 'კრ', 'კვ', 'მტ', 'პლ',
-      'პრ', 'ჟღ', 'რგ', 'რლ', 'რმ', 'სწ', 'სხ', 'ტკ', 'ტპ', 'ტრ', 'ფლ',
-      'ფრ', 'ფქ', 'ფშ', 'ქლ', 'ქნ', 'ქვ', 'ქრ', 'ღლ', 'ღრ', 'ყლ', 'ყრ',
-      'შთ', 'შპ', 'ჩქ', 'ჩრ', 'ცლ', 'ცნ', 'ცრ', 'ცვ', 'ძგ', 'ძვ', 'ძღ',
-      'წლ', 'წრ', 'წნ', 'წკ', 'ჭკ', 'ჭრ', 'ჭყ', 'ხლ', 'ხმ', 'ხნ', 'ხვ', 'ჯგ'
+      'დრ', 'თლ', 'თრ', 'კლ', 'კმ', 'კნ', 'კრ', 'კვ', 'მტ', 'პლ', 'პრ',
+      'ჟღ', 'რგ', 'სწ', 'სხ', 'ტკ', 'ტრ', 'ფლ', 'ფრ', 'ფქ', 'ფშ', 'ქლ',
+      'ქნ', 'ქვ', 'ქრ', 'ღრ', 'ყლ', 'ყრ', 'შთ', 'ჩქ', 'ჩრ', 'ცნ', 'ცრ',
+      'ცვ', 'ძგ', 'ძვ', 'ძღ', 'წლ', 'წრ', 'წნ', 'წკ', 'ჭკ', 'ჭრ', 'ჭყ',
+      'ხლ', 'ხმ', 'ხნ', 'ხვ', 'ჯგ'
     ]);
 
     this.dictionary = new Map();
@@ -116,7 +143,7 @@ export default class GeorgianHyphenator {
     if (!sanitizedWord) return '';
 
     // Split into leading punctuation / core word / trailing punctuation
-    const match = sanitizedWord.match(/^([^ა-ჰ]*)([\s\S]*?)([^ა-ჰ]*)$/);
+    const match = sanitizedWord.match(/^([^ა-ჺ]*)([\s\S]*?)([^ა-ჺ]*)$/);
     const lead = match[1];
     const core = match[2];
     const trail = match[3];
@@ -144,6 +171,7 @@ export default class GeorgianHyphenator {
     if (vowelIndices.length < 2) return word;
 
     const insertPoints = [];
+    const prefixEnd = this._prefixEnd(word);
     for (let i = 0; i < vowelIndices.length - 1; i++) {
       const v1 = vowelIndices[i];
       const v2 = vowelIndices[i + 1];
@@ -152,7 +180,17 @@ export default class GeorgianHyphenator {
 
       let candidatePos = -1;
 
-      if (distance === 0 || distance === 1) {
+      // Old Georgian writes the w of ქუე, ჩუენ, თუალ as უ after a consonant:
+      // it opens the syllable with the vowel after it, so the two never part
+      // (ქუე-ყა-ნა). Where უ is a vowel of its own (ალილუია) no break is lost
+      // that would be wrong, only one that could have been made.
+      if (distance === 0 && word[v1] === 'უ' && v1 > 0 && !this.vowels.includes(word[v1 - 1])) {
+        continue;
+      }
+
+      if (v1 + 1 === prefixEnd) {
+        candidatePos = prefixEnd;
+      } else if (distance === 0 || distance === 1) {
         candidatePos = v1 + 1;
       } else {
         // Gemination check
@@ -179,6 +217,14 @@ export default class GeorgianHyphenator {
         }
       }
 
+      // A harmonic cluster opens the next syllable whole (მა-ცხო-ვა-რი),
+      // with a sonorant after it too (სი-ტყვა); before any other consonant
+      // it closes this one (ოთხ-შა-ბა-თი)
+      if (distance >= 2 && HARMONIC_PAIRS.has(word.slice(candidatePos - 1, candidatePos + 1))) {
+        const opens = candidatePos + 1 === v2 || SONORANTS.includes(word[candidatePos + 1]);
+        candidatePos += opens ? -1 : 1;
+      }
+
       // Anti-orphan protection; never break adjacent to an existing
       // compound-word hyphen (it already acts as a break point)
       if (candidatePos >= this.leftMin && (word.length - candidatePos) >= this.rightMin &&
@@ -187,11 +233,42 @@ export default class GeorgianHyphenator {
       }
     }
 
+    // A case ending or postposition after a consonant parts from its stem
+    // (სახლ-ში, მადლ-თა, მის-თვის): its break replaces any the rules gave
+    // the consonants it begins among
+    const ending = word.match(ENDING);
+    if (ending && !this.vowels.includes(ending[1])) {
+      const join = ending.index + 1;
+      if (join >= this.leftMin && word.length - join >= this.rightMin && word[join - 1] !== '-') {
+        let start = join;
+        let end = join;
+        while (start > 0 && !this.vowels.includes(word[start - 1])) start--;
+        while (end < word.length && !this.vowels.includes(word[end])) end++;
+        const kept = insertPoints.filter(point => point < start || point > end);
+        insertPoints.length = 0;
+        insertPoints.push(...kept, join);
+        insertPoints.sort((a, b) => a - b);
+      }
+    }
+
     let result = word.split('');
     for (let i = insertPoints.length - 1; i >= 0; i--) {
       result.splice(insertPoints[i], 0, this.hyphenChar);
     }
     return result.join('');
+  }
+
+  /**
+   * Where a verbal prefix ends before two consonants or more, or -1
+   * @param {string} word
+   * @returns {number}
+   */
+  _prefixEnd(word) {
+    if (NOT_PREFIXED.some(start => word.startsWith(start))) return -1;
+    const isConsonant = letter => letter !== undefined && /[ა-ჺ]/.test(letter) && !this.vowels.includes(letter);
+    // Only the longest prefix a word begins with counts: გადმოხედა never breaks after the გა- inside it
+    const preverb = PREVERBS.find(p => word.startsWith(p));
+    return preverb && isConsonant(word[preverb.length]) && isConsonant(word[preverb.length + 1]) ? preverb.length : -1;
   }
 
   /**
@@ -207,10 +284,10 @@ export default class GeorgianHyphenator {
   hyphenateText(text) {
     if (!text) return '';
     const sanitizedText = this._stripHyphens(text);
-    const parts = sanitizedText.split(/([ა-ჰ]+)/);
+    const parts = sanitizedText.split(/([ა-ჺ]+)/);
 
     return parts.map(part => {
-      if (part.length >= 4 && /[ა-ჰ]/.test(part)) {
+      if (part.length >= 4 && /[ა-ჺ]/.test(part)) {
         return this.hyphenate(part);
       }
       return part;
@@ -260,7 +337,7 @@ export default class GeorgianHyphenator {
    */
   isGeorgian(text) {
     if (!text) return false;
-    return /^[ა-ჰ]+$/.test(text);
+    return /^[ა-ჺ]+$/.test(text);
   }
 
   /**

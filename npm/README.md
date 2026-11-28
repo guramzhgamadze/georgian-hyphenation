@@ -385,19 +385,22 @@ console.log(hyphenator.hyphenate('კომპიუტერი'));
 The library uses a phonetic algorithm based on Georgian syllable structure:
 
 1. **Vowel Detection**: Identifies vowels (ა, ე, ი, ო, უ)
-2. **Consonant Cluster Analysis**: Recognizes 70+ harmonic clusters
+2. **Consonant Cluster Analysis**: Recognizes 60 harmonic clusters
 3. **Gemination Rules**: Splits double consonants (კკ → კ­კ)
 4. **Orphan Prevention**: Ensures minimum syllable length (2 characters by default)
 5. **Dictionary Lookup**: Checks exceptions first for accuracy
+6. **Harmonic Clusters**: ცხ, თხ, ტყ, წყ and the other stop + velar/uvular pairs are never split (მა-ცხო-ვა-რი, ოთხ-შა-ბა-თი)
+7. **Verbal Prefixes**: the consonants after გა-, და-, შე-, მო- ... open the next syllable (შე-ყროლ-დეს)
+8. **Case Endings**: -ში, -თა, -თან, -თვის, -გან ... part from a consonant stem (სახლ-ში)
+9. **Old Georgian**: ჱ ჲ ჳ ჴ ... belong to the word, and უ after a consonant stays with its vowel (ჩუენ-თა)
 
 ### Supported Harmonic Clusters
 
 ```
-ბლ, ბრ, ბღ, ბზ, გდ, გლ, გმ, გნ, გვ, გზ, გრ, დრ, თლ, თრ, თღ, 
-კლ, კმ, კნ, კრ, კვ, მტ, პლ, პრ, ჟღ, რგ, რლ, რმ, სწ, სხ, ტკ, 
-ტპ, ტრ, ფლ, ფრ, ფქ, ფშ, ქლ, ქნ, ქვ, ქრ, ღლ, ღრ, ყლ, ყრ, შთ, 
-შპ, ჩქ, ჩრ, ცლ, ცნ, ცრ, ცვ, ძგ, ძვ, ძღ, წლ, წრ, წნ, წკ, ჭკ, 
-ჭრ, ჭყ, ხლ, ხმ, ხნ, ხვ, ჯგ
+ბლ, ბრ, ბღ, ბზ, გდ, გლ, გმ, გნ, გვ, გზ, გრ, დრ, თლ, თრ, კლ,
+კმ, კნ, კრ, კვ, მტ, პლ, პრ, ჟღ, რგ, სწ, სხ, ტკ, ტრ, ფლ, ფრ,
+ფქ, ფშ, ქლ, ქნ, ქვ, ქრ, ღრ, ყლ, ყრ, შთ, ჩქ, ჩრ, ცნ, ცრ, ცვ,
+ძგ, ძვ, ძღ, წლ, წრ, წნ, წკ, ჭკ, ჭრ, ჭყ, ხლ, ხმ, ხნ, ხვ, ჯგ
 ```
 
 ---
